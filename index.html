@@ -1,14 +1,1285 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>launcher</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STREFA GIER — arcade</title>
+<meta name="description" content="Retro automat do gier: Zombies, Vampire Survivors i Imperium Mefki. Wybierz grę i wciśnij start.">
+<meta name="theme-color" content="#050507">
+<meta property="og:title" content="STREFA GIER">
+<meta property="og:description" content="Wybierz grę i wciśnij start. Zombies · Vampire Survivors · Imperium Mefki.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23070610'/%3E%3Crect x='2' y='12' width='12' height='2' rx='1' fill='%23322c48'/%3E%3Crect x='7' y='6' width='2' height='6' fill='%238e93aa'/%3E%3Ccircle cx='8' cy='5' r='3.2' fill='%23ff2e63'/%3E%3Ccircle cx='6.8' cy='4' r='1' fill='%23ffc2d1'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<script>
+  /* start the CRT power-on before first paint; respect reduced motion */
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.documentElement.classList.add('booting');
+  }
+</script>
+<style>
+  /* ─────────────────────────────────────────────
+     STREFA GIER — retro arcade launcher
+     ───────────────────────────────────────────── */
+  :root {
+    --ink: #050507;
+    --plastic: #151220;
+    --plastic-2: #0b0812;
+    --edge: #2f2944;
+    --phosphor: #57ff9c;
+    --phosphor-dim: rgba(87, 255, 156, .62);
+    --magenta: #ff2e88;
+    --cyan: #00e5ff;
+    --amber: #ffc857;
+    --pixel: 'Press Start 2P', ui-monospace, 'Courier New', monospace;
+    --term: 'VT323', ui-monospace, 'Courier New', monospace;
+    --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    color-scheme: dark;
+    scrollbar-color: #3a2a4a #070509;
+    scrollbar-width: thin;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background:
+      radial-gradient(1100px 620px at 50% -8%, rgba(255, 46, 136, .13), transparent 62%),
+      radial-gradient(900px 540px at 88% 84%, rgba(0, 229, 255, .075), transparent 60%),
+      radial-gradient(760px 520px at 8% 78%, rgba(255, 46, 136, .055), transparent 60%),
+      var(--ink);
+    color: var(--phosphor);
+    font-family: var(--term);
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background: radial-gradient(120% 105% at 50% 38%, transparent 52%, rgba(0, 0, 0, .58) 100%);
+  }
+
+  ::selection { background: var(--magenta); color: #08040c; }
+
+  /* ── stage ─────────────────────────────────── */
+  .stage {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(11px, 2vh, 22px);
+    padding: clamp(14px, 3vh, 44px) 10px clamp(12px, 2.4vh, 30px);
+  }
+
+  .cabinet {
+    position: relative;
+    width: min(1080px, 97vw);
+    filter: drop-shadow(0 30px 55px rgba(0, 0, 0, .8)) drop-shadow(0 0 70px rgba(255, 46, 136, .05));
+  }
+
+  /* unified cabinet silhouette behind marquee / bezel / deck */
+  .cabinet::before {
+    content: "";
+    position: absolute;
+    inset: 5px -9px 7px;
+    z-index: -1;
+    border-radius: 22px;
+    background: linear-gradient(180deg, #191425, #0b0812 68%, #080610);
+    border: 1px solid #241f36;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .65);
+  }
+
+  /* ── marquee ───────────────────────────────── */
+  .marquee {
+    position: relative;
+    margin: 0 2.5%;
+    padding: 8px 11px;
+    background: linear-gradient(180deg, #241d33, #100c19 55%, #1a1426);
+    border: 1px solid #332a4c;
+    border-radius: 18px 18px 5px 5px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .09),
+      inset 0 -8px 16px rgba(0, 0, 0, .55),
+      0 6px 18px rgba(0, 0, 0, .5);
+  }
+
+  .marquee__bulbs {
+    height: 7px;
+    margin: 0 6px;
+    background-image: radial-gradient(circle at 3.5px 3.5px,
+      #ffe9b8 0 1.8px,
+      rgba(255, 190, 90, .9) 2.4px,
+      rgba(255, 140, 40, .35) 3.2px,
+      transparent 4px);
+    background-size: 19px 7px;
+    background-repeat: repeat-x;
+    filter: drop-shadow(0 0 3px rgba(255, 180, 80, .85));
+    animation: bulbs-pulse 1.2s steps(2) infinite alternate;
+  }
+
+  .marquee__bulbs--bottom {
+    margin-top: 6px;
+    animation-delay: .6s;
+  }
+
+  .marquee__panel {
+    position: relative;
+    margin-top: 6px;
+    padding: clamp(15px, 2.8vw, 28px) 12px clamp(11px, 2vw, 18px);
+    text-align: center;
+    border: 1px solid rgba(71, 19, 85, .55);
+    border-radius: 9px;
+    background:
+      radial-gradient(80% 130% at 50% 0%, rgba(255, 46, 136, .22), transparent 55%),
+      linear-gradient(180deg, #2b0c35, #160518 62%, #1f0828);
+    box-shadow: inset 0 0 30px rgba(0, 0, 0, .6), inset 0 0 12px rgba(255, 46, 136, .12);
+    overflow: hidden;
+  }
+
+  .marquee__panel::after {
+    content: "";
+    position: absolute;
+    top: -40%;
+    bottom: -40%;
+    left: -45%;
+    width: 34%;
+    background: linear-gradient(105deg, transparent, rgba(255, 255, 255, .13), transparent);
+    transform: skewX(-18deg);
+    animation: sheen 7s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  .marquee__title {
+    margin: 0;
+    font-family: var(--pixel);
+    font-size: clamp(19px, 4.7vw, 46px);
+    line-height: 1.25;
+    letter-spacing: .055em;
+    color: #fff7fb;
+    text-shadow:
+      0 0 1px #fff,
+      0 0 6px #ffd7e8,
+      0 0 16px var(--magenta),
+      0 0 34px rgba(255, 46, 136, .85),
+      0 0 70px rgba(255, 46, 136, .5),
+      3px 4px 0 #740c3a,
+      5px 7px 0 #24030f;
+    animation: neon-breathe 4.5s ease-in-out infinite;
+  }
+
+  .marquee__sub {
+    margin: clamp(9px, 1.4vw, 14px) 0 0;
+    font-family: var(--pixel);
+    font-size: clamp(6px, 1vw, 9px);
+    letter-spacing: .38em;
+    color: #8cf4ff;
+    text-shadow: 0 0 8px rgba(0, 229, 255, .8), 0 0 22px rgba(0, 229, 255, .45);
+  }
+
+  /* ── bezel ─────────────────────────────────── */
+  .bezel {
+    position: relative;
+    margin-top: -2px;
+    padding: clamp(12px, 2vw, 20px);
+    padding-bottom: clamp(18px, 2.4vw, 26px);
+    background: linear-gradient(180deg, #211c30 0%, #100d18 30%, #0a0810 100%);
+    border: 1px solid #342c4d;
+    border-top: none;
+    border-radius: 5px 5px 20px 20px;
+    box-shadow:
+      inset 0 2px 0 rgba(255, 255, 255, .05),
+      inset 0 -16px 30px rgba(0, 0, 0, .6),
+      0 10px 24px rgba(0, 0, 0, .45);
+  }
+
+  .bezel::after {
+    content: "COLOR · CRT · 60Hz";
+    position: absolute;
+    right: 17px;
+    bottom: 5px;
+    font-family: var(--term);
+    font-size: 11px;
+    letter-spacing: .26em;
+    color: rgba(180, 170, 210, .32);
+    pointer-events: none;
+  }
+
+  /* ── screen ────────────────────────────────── */
+  .screen {
+    position: relative;
+    border-radius: 20px / 26px;
+    overflow: hidden;
+    background: radial-gradient(120% 130% at 50% 42%, #081711 0%, #04080a 55%, #020304 100%);
+    box-shadow:
+      0 0 0 6px #05040a,
+      0 0 0 7px #3a3154,
+      0 0 0 10px #07050c,
+      inset 0 0 70px rgba(0, 0, 0, .85),
+      inset 0 0 22px rgba(87, 255, 156, .07);
+  }
+
+  .screen__fx {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom,
+      rgba(0, 0, 0, .3) 0 1px,
+      rgba(0, 0, 0, 0) 1px 3px);
+    animation: crt-flicker 7s steps(1) infinite;
+  }
+
+  .screen__fx::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(60% 40% at 18% 6%, rgba(255, 255, 255, .09), transparent 60%),
+      linear-gradient(112deg, rgba(255, 255, 255, .065) 0 14%, rgba(255, 255, 255, .015) 22%, transparent 38%);
+  }
+
+  .screen__fx::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--noise);
+    background-size: 140px 140px;
+    opacity: .05;
+    mix-blend-mode: overlay;
+  }
+
+  /* CRT power-on */
+  .boot {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    pointer-events: none;
+    background: linear-gradient(180deg, #eafff1, #b9ffd6);
+    opacity: 0;
+  }
+
+  html.booting .boot {
+    display: block;
+    animation: crt-on .9s cubic-bezier(.2, .6, .2, 1) forwards;
+  }
+
+  /* channel-change flash before a game launches */
+  .static {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    opacity: 0;
+    pointer-events: none;
+    background-image: var(--noise);
+    background-size: 120px 120px;
+    filter: contrast(1.5) brightness(1.7);
+    mix-blend-mode: screen;
+  }
+
+  body.is-switching .static {
+    animation: static-flash .24s steps(3) forwards;
+  }
+
+  body.is-switching .screen__inner {
+    animation: channel-out .24s ease-in forwards;
+    transform-origin: center;
+  }
+
+  body.is-switching .game { pointer-events: none; }
+
+  /* ── screen content ────────────────────────── */
+  .screen__inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.2vw, 16px);
+    min-height: clamp(340px, 48vh, 500px);
+    padding: clamp(14px, 2vw, 24px);
+    transition: opacity .25s ease;
+  }
+
+  html.booting .screen__inner { opacity: 0; }
+
+  .hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(87, 255, 156, .16);
+  }
+
+  .hud__prompt {
+    margin: 0;
+    font-family: var(--pixel);
+    font-size: clamp(9px, 1.35vw, 13px);
+    letter-spacing: .14em;
+    color: var(--phosphor);
+    text-shadow: 0 0 10px rgba(87, 255, 156, .65), 0 0 2px rgba(87, 255, 156, .9);
+    white-space: nowrap;
+  }
+
+  .cursor {
+    display: inline-block;
+    margin-left: 5px;
+    animation: blink 1.1s steps(2) infinite;
+  }
+
+  .hud__right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: clamp(13px, 1.5vw, 17px);
+    letter-spacing: .08em;
+    color: var(--phosphor-dim);
+    white-space: nowrap;
+  }
+
+  .hud__dot { opacity: .45; }
+
+  .led {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--phosphor);
+    box-shadow: 0 0 6px var(--phosphor);
+    animation: led-pulse 2.4s ease-in-out infinite;
+  }
+
+  /* ── game cards ────────────────────────────── */
+  .games {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(10px, 1.4vw, 16px);
+    flex: 1;
+  }
+
+  .game {
+    --accent: #8dff3a;
+    --edge-soft: rgba(141, 255, 58, .35);
+    --soft: rgba(141, 255, 58, .13);
+    --glow: rgba(141, 255, 58, .4);
+
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(9px, 1vw, 13px);
+    padding: clamp(14px, 2vw, 22px) clamp(10px, 1.4vw, 16px);
+    border: 2px solid var(--edge-soft);
+    border-radius: 12px;
+    background:
+      radial-gradient(130% 100% at 50% -10%, var(--soft), transparent 58%),
+      linear-gradient(180deg, #0a0812, #050409);
+    color: var(--accent);
+    text-align: center;
+    text-decoration: none;
+    box-shadow: inset 0 0 22px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .04);
+    transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }
+
+  .game--vamp {
+    --accent: #ff2e63;
+    --edge-soft: rgba(255, 46, 99, .35);
+    --soft: rgba(255, 46, 99, .14);
+    --glow: rgba(255, 46, 99, .42);
+  }
+
+  .game--mef {
+    --accent: #ffc857;
+    --edge-soft: rgba(255, 200, 87, .35);
+    --soft: rgba(255, 200, 87, .14);
+    --glow: rgba(255, 200, 87, .4);
+  }
+
+  .game:focus-visible {
+    outline: 2px dashed var(--accent);
+    outline-offset: 4px;
+    transform: translateY(-4px);
+    border-color: var(--accent);
+    background:
+      radial-gradient(130% 100% at 50% -10%, var(--soft), transparent 62%),
+      linear-gradient(180deg, #0c0a15, #06040b);
+    box-shadow:
+      0 0 0 1px var(--accent),
+      0 0 16px var(--glow),
+      0 0 48px var(--glow),
+      inset 0 0 26px rgba(0, 0, 0, .55);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .game:hover {
+      transform: translateY(-4px);
+      border-color: var(--accent);
+      background:
+        radial-gradient(130% 100% at 50% -10%, var(--soft), transparent 62%),
+        linear-gradient(180deg, #0c0a15, #06040b);
+      box-shadow:
+        0 0 0 1px var(--accent),
+        0 0 16px var(--glow),
+        0 0 48px var(--glow),
+        inset 0 0 26px rgba(0, 0, 0, .55);
+    }
+
+    .game:hover .game__icon,
+    .game:hover .game__cta { animation-play-state: running; }
+
+    .game:hover .game__icon {
+      transform: scale(1.08);
+      filter: drop-shadow(0 0 10px var(--glow)) drop-shadow(0 0 24px var(--glow));
+    }
+
+    .game:hover .game__cta {
+      opacity: 1;
+      transform: none;
+      animation: blink 1s steps(2) infinite;
+    }
+  }
+
+  .game:active { transform: translateY(0) scale(.985); }
+
+  .game:focus-visible .game__icon {
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 10px var(--glow)) drop-shadow(0 0 24px var(--glow));
+  }
+
+  .game:focus-visible .game__cta {
+    opacity: 1;
+    transform: none;
+    animation: blink 1s steps(2) infinite;
+  }
+
+  .game__num {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    font-size: 14px;
+    letter-spacing: .1em;
+    color: var(--accent);
+    opacity: .5;
+  }
+
+  .game__icon {
+    display: block;
+    width: clamp(40px, 4.6vw, 54px);
+    height: auto;
+    color: var(--accent);
+    filter: drop-shadow(0 0 6px var(--glow));
+    transition: transform .18s ease, filter .18s ease;
+  }
+
+  .game__body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .game__title {
+    font-family: var(--pixel);
+    font-size: clamp(9px, 1.05vw, 12px);
+    line-height: 1.8;
+    letter-spacing: .08em;
+    color: #fff;
+    text-shadow: 0 0 12px var(--glow), 0 0 2px var(--accent);
+    text-wrap: balance;
+  }
+
+  .game__tag {
+    font-size: clamp(13px, 1.35vw, 17px);
+    line-height: 1;
+    letter-spacing: .24em;
+    color: var(--accent);
+    opacity: .88;
+  }
+
+  .game__cta {
+    height: 12px;
+    font-family: var(--pixel);
+    font-size: 7px;
+    line-height: 1.6;
+    letter-spacing: .14em;
+    color: #fff;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity .18s ease, transform .18s ease;
+    animation: blink 1s steps(2) infinite paused;
+  }
+
+  .hint {
+    margin: 0;
+    text-align: center;
+    font-size: 14px;
+    letter-spacing: .14em;
+    color: var(--phosphor-dim);
+  }
+
+  /* ── high-score ticker ─────────────────────── */
+  .ticker {
+    margin-top: auto;
+    padding-top: 9px;
+    border-top: 1px solid rgba(87, 255, 156, .14);
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  }
+
+  .ticker__move {
+    display: flex;
+    width: max-content;
+    animation: ticker-scroll 32s linear infinite;
+  }
+
+  .ticker__seq {
+    white-space: pre;
+    font-size: 15px;
+    letter-spacing: .13em;
+    color: var(--phosphor-dim);
+  }
+
+  /* ── control deck ──────────────────────────── */
+  .deck {
+    position: relative;
+    z-index: 1;
+    margin: -2px -6px 0;
+    filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .55));
+  }
+
+  .panel {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: clamp(12px, 3vw, 32px);
+    padding: clamp(14px, 2.2vw, 24px) clamp(20px, 4vw, 44px) clamp(16px, 2.4vw, 26px);
+    clip-path: polygon(1.6% 0, 98.4% 0, 100% 100%, 0 100%);
+    border-top: 1px solid #3b3457;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, .05), transparent 12%),
+      linear-gradient(180deg, #241e35 0%, #161222 42%, #0b0812 100%);
+  }
+
+  .panel::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: .16;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 4px);
+    mix-blend-mode: overlay;
+  }
+
+  /* joystick */
+  .stick {
+    position: relative;
+    flex: none;
+    width: clamp(64px, 7vw, 84px);
+    height: clamp(64px, 7vw, 84px);
+  }
+
+  .stick::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    border: 1px solid #453c61;
+    background: radial-gradient(circle at 34% 28%, #3a3352, #17121f 62%, #090710);
+    box-shadow: inset 0 3px 6px rgba(0, 0, 0, .7), 0 6px 10px rgba(0, 0, 0, .5);
+  }
+
+  .stick__shaft {
+    position: absolute;
+    left: 50%;
+    bottom: 34%;
+    width: 9px;
+    height: 42%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #5a536e, #c9c4da 40%, #6a6380);
+    transform: translateX(-50%) rotate(0deg);
+    transform-origin: 50% 100%;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .6);
+    animation: stick-wobble 6.5s ease-in-out infinite;
+  }
+
+  .stick__ball {
+    position: absolute;
+    left: 50%;
+    top: -16px;
+    width: clamp(26px, 3vw, 34px);
+    height: clamp(26px, 3vw, 34px);
+    transform: translateX(-50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 28%, #ff9d9d, #ff2e63 40%, #9c0f34 78%, #5a0720);
+    box-shadow:
+      inset -3px -4px 8px rgba(0, 0, 0, .4),
+      inset 2px 2px 3px rgba(255, 255, 255, .5),
+      0 0 18px rgba(255, 46, 99, .3);
+  }
+
+  /* action buttons */
+  .pbtns {
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(10px, 1.6vw, 18px);
+    flex: none;
+  }
+
+  .pbtn {
+    --d: 0;
+    width: clamp(30px, 3.5vw, 42px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    cursor: pointer;
+    transform: translateY(calc(var(--d) * 1px));
+    background: radial-gradient(circle at 34% 28%, var(--btn-hi), var(--btn-mid) 45%, var(--btn-lo) 85%);
+    box-shadow:
+      0 6px 0 var(--btn-shadow),
+      0 10px 16px rgba(0, 0, 0, .55),
+      inset 0 2px 3px rgba(255, 255, 255, .45),
+      inset 0 -6px 10px rgba(0, 0, 0, .35);
+    transition: transform .06s ease, box-shadow .06s ease;
+  }
+
+  .pbtn:active {
+    transform: translateY(calc(var(--d) * 1px + 4px));
+    box-shadow:
+      0 2px 0 var(--btn-shadow),
+      0 4px 8px rgba(0, 0, 0, .5),
+      inset 0 3px 8px rgba(0, 0, 0, .55),
+      inset 0 1px 2px rgba(255, 255, 255, .2);
+  }
+
+  .pbtn--red { --btn-hi: #ffb1b1; --btn-mid: #ff2e3f; --btn-lo: #8c0a18; --btn-shadow: #4b050e; --d: 0; }
+  .pbtn--yellow { --btn-hi: #ffe9a8; --btn-mid: #ffc02e; --btn-lo: #8f6205; --btn-shadow: #4c3302; --d: 6; }
+  .pbtn--green { --btn-hi: #b6ffb1; --btn-mid: #27e03e; --btn-lo: #0b7518; --btn-shadow: #053d0c; --d: 12; }
+  .pbtn--blue { --btn-hi: #a8d8ff; --btn-mid: #2e8bff; --btn-lo: #0b3f8c; --btn-shadow: #052048; --d: 18; }
+
+  /* coin slot */
+  .coin {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    padding: 10px 16px 9px;
+    border: 1px solid #4b4368;
+    border-radius: 8px;
+    cursor: pointer;
+    background: linear-gradient(180deg, #3a3450, #232033 55%, #15121f);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .14),
+      inset 0 -6px 12px rgba(0, 0, 0, .5),
+      0 8px 14px rgba(0, 0, 0, .45);
+    color: #d8d3ea;
+    font: inherit;
+  }
+
+  .coin:focus-visible {
+    outline: 2px solid var(--phosphor);
+    outline-offset: 2px;
+  }
+
+  .coin:active { transform: translateY(1px); }
+
+  .coin__slot {
+    position: relative;
+    width: 8px;
+    height: 26px;
+    border-radius: 4px;
+    background: linear-gradient(180deg, #020104, #000);
+    box-shadow: inset 0 0 4px #000, 0 0 0 2px #57506f, 0 0 0 3px #2a2540;
+  }
+
+  .coin.is-dropping .coin__slot::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -30px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff3b0, #ffc857 45%, #a7761a);
+    box-shadow: 0 0 10px rgba(255, 200, 87, .8);
+    animation: coin-drop .5s cubic-bezier(.4, 0, .9, 1) forwards;
+  }
+
+  .coin__label {
+    font-family: var(--pixel);
+    font-size: 6px;
+    letter-spacing: .12em;
+    color: #ffe9b8;
+    text-shadow: 0 0 6px rgba(255, 200, 87, .5);
+  }
+
+  .coin__sub {
+    font-size: 13px;
+    letter-spacing: .14em;
+    color: #9b93b8;
+  }
+
+  /* ── base / small print ────────────────────── */
+  .base {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 44px;
+    margin: 0 -6px;
+    padding: 9px clamp(20px, 4vw, 44px);
+    border-top: 1px solid #241f36;
+    border-radius: 0 0 16px 16px;
+    background: linear-gradient(180deg, #0e0b16, #070509);
+    box-shadow: inset 0 6px 12px rgba(0, 0, 0, .5);
+  }
+
+  .base::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(220px, 36%);
+    height: 10px;
+    border-radius: 2px;
+    opacity: .45;
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .1) 0 2px, transparent 2px 7px);
+  }
+
+  .base__tag {
+    font-family: var(--pixel);
+    font-size: 8px;
+    letter-spacing: .16em;
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(255, 200, 87, .55);
+  }
+
+  .mute {
+    position: relative;
+    padding: 7px 9px;
+    border: 1px solid rgba(87, 255, 156, .35);
+    border-radius: 6px;
+    background: #0b1210;
+    color: var(--phosphor);
+    font-family: var(--pixel);
+    font-size: 6px;
+    letter-spacing: .1em;
+    cursor: pointer;
+    box-shadow: inset 0 0 8px rgba(87, 255, 156, .08);
+  }
+
+  .mute[aria-pressed="false"] {
+    color: #8b8299;
+    border-color: #3a3450;
+    box-shadow: none;
+  }
+
+  .mute:focus-visible {
+    outline: 2px solid var(--phosphor);
+    outline-offset: 2px;
+  }
+
+  .foot {
+    font-size: clamp(13px, 1.4vw, 16px);
+    letter-spacing: .16em;
+    color: rgba(196, 188, 224, .42);
+    text-align: center;
+  }
+
+  .foot span {
+    color: rgba(196, 188, 224, .25);
+    padding: 0 .3em;
+  }
+
+  /* ── responsive ────────────────────────────── */
+  @media (max-width: 760px) {
+    .stage { padding: 10px 8px 14px; justify-content: flex-start; }
+
+    .marquee { margin: 0; }
+    .deck { margin: -2px 0 0; }
+    .base { margin: 0; }
+
+    .screen__inner {
+      min-height: 0;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    .hud__prompt { font-size: 10px; }
+    .hud__right { font-size: 13px; gap: 6px; }
+    .hud__right .hud__dot { display: none; }
+    .hud__right .hud__oneup { display: none; }
+
+    .games { grid-template-columns: 1fr; gap: 8px; }
+
+    .game {
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 14px;
+      padding: 10px 14px;
+      text-align: left;
+    }
+
+    .game__icon { width: 36px; flex: none; }
+    .game__body { align-items: flex-start; gap: 2px; }
+    .game__title { font-size: 9px; text-align: left; }
+    .game__tag { font-size: 14px; }
+    .game__cta { display: none; }
+    .game__num { top: 6px; left: auto; right: 8px; }
+
+    .hint { display: none; }
+    .ticker__seq { font-size: 13px; }
+
+    .panel {
+      padding: 12px 16px 14px;
+      gap: 10px;
+    }
+
+    .stick { width: 52px; height: 52px; }
+    .stick__ball { width: 24px; height: 24px; top: -12px; }
+
+    .pbtns { gap: 8px; }
+    .pbtns .pbtn { --d: 0; width: 26px; }
+
+    .coin { padding: 7px 11px 6px; gap: 2px; }
+    .coin__slot { height: 18px; width: 6px; }
+    .coin__label { font-size: 5px; letter-spacing: .08em; }
+    .coin__sub { font-size: 11px; }
+
+    .base { padding: 8px 16px; min-height: 38px; }
+    .foot { font-size: 13px; }
+  }
+
+  @media (max-width: 430px) {
+    .marquee__title { letter-spacing: .04em; }
+    .marquee__sub { letter-spacing: .24em; }
+
+    .panel { padding: 10px 12px 12px; gap: 8px; }
+    .stick { width: 42px; height: 42px; }
+    .stick__ball { width: 19px; height: 19px; top: -9px; }
+    .pbtns { gap: 6px; }
+    .pbtns .pbtn { width: 23px; }
+    .coin { padding: 6px 8px 5px; }
+    .coin__label { display: none; }
+    .base__tag { font-size: 7px; }
+  }
+
+  /* ── motion preferences ────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .marquee__title,
+    .marquee__bulbs,
+    .marquee__panel::after,
+    .led,
+    .cursor,
+    .screen__fx,
+    .stick__shaft,
+    .ticker__move,
+    .game__cta,
+    .coin.is-dropping .coin__slot::after {
+      animation: none !important;
+    }
+
+    .ticker__move { transform: none; }
+    .game, .game__icon { transition: none; }
+    .boot { display: none !important; }
+    html.booting .screen__inner { opacity: 1; }
+    body.is-switching .screen__inner,
+    body.is-switching .static { animation: none; }
+  }
+
+  /* ── keyframes ─────────────────────────────── */
+  @keyframes bulbs-pulse {
+    from { opacity: 1; }
+    to { opacity: .5; }
+  }
+
+  @keyframes neon-breathe {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.14); }
+  }
+
+  @keyframes sheen {
+    0%, 55% { left: -45%; }
+    85%, 100% { left: 115%; }
+  }
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+
+  @keyframes led-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+  }
+
+  @keyframes crt-flicker {
+    0%, 100% { opacity: 1; }
+    3% { opacity: .93; }
+    3.4% { opacity: 1; }
+    41% { opacity: 1; }
+    41.6% { opacity: .96; }
+    42% { opacity: 1; }
+    77% { opacity: 1; }
+    77.4% { opacity: .94; }
+    77.9% { opacity: 1; }
+  }
+
+  @keyframes crt-on {
+    0% { opacity: 0; transform: scale(.6, .004); filter: brightness(2.6); }
+    12% { opacity: 1; transform: scale(.86, .004); }
+    30% { opacity: 1; transform: scale(1, .004); }
+    55% { opacity: 1; transform: scale(1, 1); filter: brightness(1.7); }
+    75% { opacity: .9; transform: scale(1, 1); filter: brightness(1.2); }
+    100% { opacity: 0; transform: scale(1, 1); filter: brightness(1); }
+  }
+
+  @keyframes static-flash {
+    0% { opacity: 0; }
+    30% { opacity: .55; }
+    60% { opacity: .22; }
+    80% { opacity: .6; }
+    100% { opacity: 0; }
+  }
+
+  @keyframes channel-out {
+    0% { transform: scaleY(1); filter: none; opacity: 1; }
+    70% { transform: scaleY(.12) scaleX(1.02); filter: brightness(1.8); }
+    100% { transform: scaleY(.004); filter: brightness(3); opacity: .9; }
+  }
+
+  @keyframes ticker-scroll {
+    to { transform: translateX(-50%); }
+  }
+
+  @keyframes stick-wobble {
+    0%, 100% { transform: translateX(-50%) rotate(-7deg); }
+    50% { transform: translateX(-50%) rotate(6deg); }
+  }
+
+  @keyframes coin-drop {
+    0% { transform: translate(-50%, 0) scale(.6); opacity: 0; }
+    15% { opacity: 1; }
+    80% { transform: translate(-50%, 34px) scale(.9); opacity: 1; }
+    100% { transform: translate(-50%, 40px) scale(.4); opacity: 0; }
+  }
+</style>
 </head>
 <body>
-    <h1>Wybierz gre tej:</h1>
-  <a href="zombs.html">Zombies</a>
-  <a href="vamp.html">Vampire Survivors</a>
-  <a href="mef.html">Imperium Mefki</a>
+<main class="stage">
+  <div class="cabinet">
+
+    <!-- marquee -->
+    <section class="marquee" aria-label="STREFA GIER">
+      <div class="marquee__bulbs" aria-hidden="true"></div>
+      <div class="marquee__panel">
+        <h1 class="marquee__title">STREFA GIER</h1>
+        <p class="marquee__sub">★ AUTOMATY DO GIER ★</p>
+      </div>
+      <div class="marquee__bulbs marquee__bulbs--bottom" aria-hidden="true"></div>
+    </section>
+
+    <!-- CRT -->
+    <div class="bezel">
+      <div class="screen">
+        <div class="screen__inner">
+          <header class="hud">
+            <p class="hud__prompt">WYBIERZ GRĘ<span class="cursor" aria-hidden="true">▮</span></p>
+            <p class="hud__right">
+              <span class="led" aria-hidden="true"></span>
+              <span id="credits" aria-live="polite">CREDIT 03</span>
+              <span class="hud__dot" aria-hidden="true">·</span>
+              <span class="hud__oneup">1UP</span>
+            </p>
+          </header>
+
+          <nav class="games" aria-label="Wybierz grę">
+            <a class="game game--zombies" href="zombs.html">
+              <span class="game__num" aria-hidden="true">01</span>
+              <svg class="game__icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <g fill="currentColor">
+                  <rect x="4" y="2" width="8" height="2"/>
+                  <rect x="3" y="4" width="10" height="6"/>
+                  <rect x="5" y="10" width="6" height="3"/>
+                </g>
+                <g fill="#080611">
+                  <rect x="5" y="5" width="2" height="3"/>
+                  <rect x="9" y="5" width="2" height="3"/>
+                  <rect x="7" y="8" width="2" height="1"/>
+                  <rect x="6" y="11" width="1" height="2"/>
+                  <rect x="9" y="11" width="1" height="2"/>
+                </g>
+              </svg>
+              <span class="game__body">
+                <span class="game__title">ZOMBIES</span>
+                <span class="game__tag">PRZETRWAJ NOC</span>
+                <span class="game__cta" aria-hidden="true">► WCIŚNIJ START ◄</span>
+              </span>
+            </a>
+
+            <a class="game game--vamp" href="vamp.html">
+              <span class="game__num" aria-hidden="true">02</span>
+              <svg class="game__icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <g fill="currentColor">
+                  <rect x="5" y="2" width="1" height="3"/>
+                  <rect x="10" y="2" width="1" height="3"/>
+                  <rect x="6" y="4" width="4" height="4"/>
+                  <rect x="7" y="8" width="2" height="4"/>
+                  <rect x="1" y="5" width="5" height="2"/>
+                  <rect x="2" y="7" width="4" height="2"/>
+                  <rect x="3" y="9" width="2" height="1"/>
+                  <rect x="10" y="5" width="5" height="2"/>
+                  <rect x="10" y="7" width="4" height="2"/>
+                  <rect x="11" y="9" width="2" height="1"/>
+                </g>
+                <g fill="#080611">
+                  <rect x="6" y="5" width="1" height="1"/>
+                  <rect x="9" y="5" width="1" height="1"/>
+                </g>
+              </svg>
+              <span class="game__body">
+                <span class="game__title">VAMPIRE SURVIVORS</span>
+                <span class="game__tag">HORDA NADCHODZI</span>
+                <span class="game__cta" aria-hidden="true">► WCIŚNIJ START ◄</span>
+              </span>
+            </a>
+
+            <a class="game game--mef" href="mef.html">
+              <span class="game__num" aria-hidden="true">03</span>
+              <svg class="game__icon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <g fill="currentColor">
+                  <rect x="3" y="9" width="10" height="4"/>
+                  <rect x="3" y="5" width="2" height="4"/>
+                  <rect x="7" y="3" width="2" height="6"/>
+                  <rect x="11" y="5" width="2" height="4"/>
+                </g>
+                <g fill="#080611">
+                  <rect x="5" y="10" width="1" height="2"/>
+                  <rect x="10" y="10" width="1" height="2"/>
+                  <rect x="7" y="11" width="2" height="1"/>
+                </g>
+              </svg>
+              <span class="game__body">
+                <span class="game__title">IMPERIUM MEFKI</span>
+                <span class="game__tag">ZBUDUJ IMPERIUM</span>
+                <span class="game__cta" aria-hidden="true">► WCIŚNIJ START ◄</span>
+              </span>
+            </a>
+          </nav>
+
+          <p class="hint" aria-hidden="true">[1] [2] [3] SZYBKI WYBÓR&nbsp;&nbsp;·&nbsp;&nbsp;STRZAŁKI + ENTER</p>
+
+          <div class="ticker" aria-hidden="true">
+            <div class="ticker__move">
+              <span class="ticker__seq">★ REKORDY ★ MEF 999999 ★ ZMB 450200 ★ VMP 320100 ★ KON 150000 ★ GRZ 120400 ★ INSERT COIN ★ </span>
+              <span class="ticker__seq">★ REKORDY ★ MEF 999999 ★ ZMB 450200 ★ VMP 320100 ★ KON 150000 ★ GRZ 120400 ★ INSERT COIN ★ </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="screen__fx" aria-hidden="true"></div>
+        <div class="static" aria-hidden="true"></div>
+        <div class="boot" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <!-- control deck -->
+    <div class="deck">
+      <div class="panel">
+        <div class="stick" aria-hidden="true">
+          <div class="stick__shaft"><div class="stick__ball"></div></div>
+        </div>
+
+        <div class="pbtns" aria-hidden="true">
+          <div class="pbtn pbtn--red"></div>
+          <div class="pbtn pbtn--yellow"></div>
+          <div class="pbtn pbtn--green"></div>
+          <div class="pbtn pbtn--blue"></div>
+        </div>
+
+        <button class="coin" type="button" aria-label="Wrzuć monetę — atrapa, zwiększa licznik kredytów">
+          <span class="coin__slot" aria-hidden="true"></span>
+          <span class="coin__label" aria-hidden="true">WŁÓŻ MONETĘ</span>
+          <span class="coin__sub" aria-hidden="true">1 ZŁ</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="base">
+      <span class="base__tag" aria-hidden="true">1UP</span>
+      <button class="mute" type="button" aria-pressed="true">DŹWIĘK: ON</button>
+    </div>
+  </div>
+
+  <footer class="foot">© 2026 <span aria-hidden="true">·</span> wybierz gre tej <span aria-hidden="true">·</span> zrób se przerwę</footer>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const html = document.documentElement;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ── CRT power-on ─────────────────────────────── */
+  if (html.classList.contains('booting')) {
+    const endBoot = () => html.classList.remove('booting');
+    document.querySelector('.boot')?.addEventListener('animationend', endBoot, { once: true });
+    window.setTimeout(endBoot, 880);
+    window.setTimeout(endBoot, 1600); // safety net
+  }
+
+  /* ── audio (tiny synthesized arcade blips) ────── */
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let audio = null;
+  let muted = false;
+  try { muted = localStorage.getItem('strefa-muted') === '1'; } catch (_) {}
+
+  const unlockAudio = () => {
+    if (!AudioCtx) return;
+    if (!audio) {
+      try { audio = new AudioCtx(); } catch (_) { return; }
+    }
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+  };
+
+  window.addEventListener('pointerdown', unlockAudio, { once: true });
+  window.addEventListener('keydown', unlockAudio, { once: true });
+
+  const tone = (freq, dur = 0.08, type = 'square', vol = 0.04, delay = 0) => {
+    if (!audio || muted) return;
+    const t0 = audio.currentTime + delay;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  };
+
+  const sfx = {
+    tick: () => tone(760, 0.04, 'square', 0.012),
+    start: () => { tone(523.25, 0.09, 'square', 0.05); tone(1046.5, 0.16, 'square', 0.045, 0.09); },
+    coin: () => { tone(987.77, 0.07, 'square', 0.05); tone(1318.51, 0.24, 'square', 0.05, 0.07); },
+    press: () => tone(130, 0.09, 'triangle', 0.06)
+  };
+
+  /* ── sound toggle ─────────────────────────────── */
+  const muteBtn = document.querySelector('.mute');
+  const paintMute = () => {
+    muteBtn.textContent = muted ? 'DŹWIĘK: OFF' : 'DŹWIĘK: ON';
+    muteBtn.setAttribute('aria-pressed', String(!muted));
+  };
+  paintMute();
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    try { localStorage.setItem('strefa-muted', muted ? '1' : '0'); } catch (_) {}
+    paintMute();
+    if (!muted) { unlockAudio(); sfx.tick(); }
+  });
+
+  /* ── credits + coin slot ──────────────────────── */
+  let credits = 3;
+  const creditsEl = document.getElementById('credits');
+  const paintCredits = () => {
+    creditsEl.textContent = 'CREDIT ' + String(credits).padStart(2, '0');
+  };
+  paintCredits();
+
+  const coin = document.querySelector('.coin');
+  coin.addEventListener('click', () => {
+    unlockAudio();
+    credits = Math.min(99, credits + 1);
+    paintCredits();
+    sfx.coin();
+    coin.classList.remove('is-dropping');
+    void coin.offsetWidth; // restart the drop animation
+    coin.classList.add('is-dropping');
+  });
+  coin.addEventListener('animationend', () => coin.classList.remove('is-dropping'));
+
+  /* ── decorative action buttons ────────────────── */
+  document.querySelectorAll('.pbtn').forEach((btn) => {
+    btn.addEventListener('pointerdown', () => { unlockAudio(); sfx.press(); });
+  });
+
+  /* ── launch a game with a channel-change flash ── */
+  const games = [...document.querySelectorAll('.game')];
+
+  games.forEach((card) => {
+    card.addEventListener('pointerenter', () => { if (audio) sfx.tick(); });
+
+    card.addEventListener('click', (event) => {
+      // let the browser handle middle-click / ctrl-click / etc.
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (reduceMotion) return; // plain navigation
+
+      event.preventDefault();
+      unlockAudio();
+      sfx.start();
+      document.body.classList.add('is-switching');
+
+      const href = card.getAttribute('href');
+      window.setTimeout(() => { window.location.href = href; }, 240);
+    });
+  });
+
+  // ignore extra clicks while the CRT is powering down
+  document.addEventListener('click', (event) => {
+    if (document.body.classList.contains('is-switching')) event.preventDefault();
+  }, true);
+
+  /* ── keyboard: 1–3, arrows + enter ────────────── */
+  window.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (/^[1-3]$/.test(event.key)) {
+      const card = games[Number(event.key) - 1];
+      if (card) {
+        event.preventDefault();
+        card.focus();
+        card.click();
+      }
+      return;
+    }
+
+    const index = games.indexOf(document.activeElement);
+    if (index === -1) return;
+
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    const backward = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    if (!forward && !backward) return;
+
+    event.preventDefault();
+    const next = games[(index + (forward ? 1 : -1) + games.length) % games.length];
+    next.focus();
+    if (audio) sfx.tick();
+  });
+})();
+</script>
 </body>
 </html>
