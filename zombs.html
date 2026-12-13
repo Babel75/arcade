@@ -27,8 +27,8 @@ html,body{margin:0;height:100%;background:var(--void);color:var(--bone);overflow
 /* ---------- screen FX ---------- */
 .fx{position:absolute;inset:0;pointer-events:none}
 .fx-vignette{background:radial-gradient(125% 100% at 50% 50%, transparent 56%, rgba(0,0,0,.5) 84%, rgba(0,0,0,.86) 100%)}
-.fx-scan{background:repeating-linear-gradient(180deg, rgba(213,215,199,.04) 0 1px, transparent 1px 3px);mix-blend-mode:overlay}
-.fx-grain{inset:-48px;opacity:.07;background-size:192px 192px;mix-blend-mode:screen;animation:grain 1s steps(6) infinite}
+.fx-scan{background:repeating-linear-gradient(180deg, rgba(213,215,199,.04) 0 1px, transparent 1px 3px)}
+.fx-grain{inset:-48px;opacity:.035;background-size:192px 192px;animation:grain 1s steps(6) infinite}
 @keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-15px,9px)}40%{transform:translate(12px,-18px)}60%{transform:translate(-7px,-5px)}80%{transform:translate(17px,14px)}}
 .fx-damage{opacity:0;background:radial-gradient(115% 90% at 50% 50%, transparent 46%, rgba(91,32,38,.6) 74%, rgba(218,77,72,.8) 100%)}
 .fx-flash{opacity:0;background:#fff3dc;mix-blend-mode:screen}
@@ -1632,8 +1632,13 @@ const art = (() => {
 const canvas = document.getElementById('view');
 const ctx = canvas.getContext('2d');
 const lightCv = document.createElement('canvas'), lctx = lightCv.getContext('2d');
-const LIGHT_RES = 0.5;
+// All static lighting (darkness, lamp holes, lamp colour) is baked into one small
+// world-space map per power state. Each frame adds only the moving lights and then
+// does a single full-screen blit, so the generator costs nothing extra.
+const LIGHT_RES = 0.25;
+const STATIC_LIGHT_RES = 0.25;
 let artScale = 0;
+let lightCache = { key: '', map: null };
 const ease = t => t * t * (3 - 2 * t);
 const flick = seed => (reducedMotion ? 0.8 : (Math.sin(game.time * 23 + seed) * Math.sin(game.time * 7.1 + seed * 3) > -0.55 ? 1 : 0.25));
 
@@ -1676,18 +1681,33 @@ function glow(g, x, y, r, rgb, a) {
   g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 const RGB = { amber: '240,164,71', cyan: '82,212,197', green: '166,220,101', tube: '170,236,228', red: '218,77,72' };
+function buildLightCache(on) {
+  const key = on ? 'on' : 'off';
+  if (lightCache.key === key) return;
+  const map = lightCache.map || document.createElement('canvas');
+  map.width = Math.ceil(WORLD_W * STATIC_LIGHT_RES); map.height = Math.ceil(WORLD_H * STATIC_LIGHT_RES);
+  const m = map.getContext('2d');
+  m.setTransform(STATIC_LIGHT_RES, 0, 0, STATIC_LIGHT_RES, 0, 0);
+  m.fillStyle = on ? 'rgba(3,6,8,.4)' : 'rgba(3,6,8,.6)'; m.fillRect(0, 0, WORLD_W, WORLD_H);
+  const lamps = LIGHTS.filter(l => on || l.kind !== 'tube');
+  m.globalCompositeOperation = 'destination-out';
+  for (const l of lamps) hole(m, l.x * T, l.y * T, l.r, l.kind === 'tube' ? 0.85 : 0.8);
+  m.globalCompositeOperation = 'source-over';
+  for (const l of lamps) {
+    const tube = l.kind === 'tube';
+    glow(m, l.x * T, l.y * T, l.r * 0.7, tube ? RGB.tube : RGB.amber, tube ? 0.05 : (on ? 0.07 : 0.12));
+  }
+  lightCache = { key, map };
+}
 function drawLighting(ox, oy, s) {
   const L = lctx, k = LIGHT_RES, p = game.player, on = game.powerOn;
+  buildLightCache(on);
   L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-over';
   L.clearRect(0, 0, lightCv.width, lightCv.height);
-  L.fillStyle = on ? 'rgba(3,6,8,.4)' : 'rgba(3,6,8,.6)'; L.fillRect(0, 0, lightCv.width, lightCv.height);
   L.setTransform(s * k, 0, 0, s * k, ox * k, oy * k);
+  L.drawImage(lightCache.map, 0, 0, WORLD_W, WORLD_H);
+  // moving and animated lights: cut the darkness first...
   L.globalCompositeOperation = 'destination-out';
-  LIGHTS.forEach((l, i) => {
-    if (l.kind === 'tube' && !on) return;
-    const a = (l.kind === 'tube' ? 0.85 : 0.8) * (l.flicker && !on ? flick(i) : 1);
-    hole(L, l.x * T, l.y * T, l.r, a);
-  });
   hole(L, p.x, p.y, 115, 0.85);
   const gr = L.createRadialGradient(p.x, p.y, 8, p.x, p.y, 310);
   gr.addColorStop(0, 'rgba(0,0,0,.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -1698,24 +1718,17 @@ function drawLighting(ox, oy, s) {
   hole(L, game.pap.cx, game.pap.cy, 96, on ? 0.75 : 0.2);
   hole(L, game.console.cx, game.console.cy, 84, on ? 0.6 : 0.65 * flick(9));
   for (const d of game.drops) hole(L, d.x, d.y, 64, 0.75);
+  // ...then tint them, still inside the same small layer
   L.globalCompositeOperation = 'source-over';
+  for (const m of game.perkMachines) if (on || !PERKS[m.perk].power) glow(L, m.cx, m.cy, 56, m.perk === 'iron' ? RGB.amber : RGB.cyan, 0.12 + Math.sin(game.time * 3 + m.cx) * 0.03);
+  if (on) glow(L, game.pap.cx, game.pap.cy, 90, RGB.cyan, game.pap.state === 'processing' ? 0.3 : 0.12);
+  glow(L, game.console.cx, game.console.cy, 60, on ? RGB.cyan : RGB.amber, on ? 0.1 : 0.16 * flick(9));
+  if (game.box.state !== 'idle') glow(L, game.box.cx, game.box.cy - 10, 90, RGB.cyan, 0.2);
+  for (const q of game.pops || []) glow(L, q.x, q.y, q.r * 0.6, RGB[q.color] || RGB.amber, 0.22 * (1 - q.t / q.life));
+  for (const d of game.drops) glow(L, d.x, d.y, 40, RGB.green, 0.2);
+  if (game.insta > 0) glow(L, p.x, p.y, 60, RGB.green, 0.08);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(lightCv, 0, 0, canvas.width, canvas.height);
-  // additive colour: sodium pools, tube wash, machine glow
-  ctx.setTransform(s, 0, 0, s, ox, oy);
-  ctx.globalCompositeOperation = 'lighter';
-  LIGHTS.forEach((l, i) => {
-    if (l.kind === 'tube') { if (on) glow(ctx, l.x * T, l.y * T, l.r * 0.7, RGB.tube, 0.05); return; }
-    glow(ctx, l.x * T, l.y * T, l.r * 0.75, RGB.amber, (on ? 0.07 : 0.12) * (l.flicker && !on ? flick(i) : 1));
-  });
-  for (const m of game.perkMachines) if (on || !PERKS[m.perk].power) glow(ctx, m.cx, m.cy, 56, m.perk === 'iron' ? RGB.amber : RGB.cyan, 0.12 + Math.sin(game.time * 3 + m.cx) * 0.03);
-  if (on) glow(ctx, game.pap.cx, game.pap.cy, 90, RGB.cyan, game.pap.state === 'processing' ? 0.3 : 0.12);
-  glow(ctx, game.console.cx, game.console.cy, 60, on ? RGB.cyan : RGB.amber, on ? 0.1 : 0.16 * flick(9));
-  if (game.box.state !== 'idle') glow(ctx, game.box.cx, game.box.cy - 10, 90, RGB.cyan, 0.2);
-  for (const q of game.pops || []) glow(ctx, q.x, q.y, q.r * 0.6, RGB[q.color] || RGB.amber, 0.22 * (1 - q.t / q.life));
-  for (const d of game.drops) glow(ctx, d.x, d.y, 40, RGB.green, 0.2);
-  if (game.insta > 0) glow(ctx, game.player.x, game.player.y, 60, RGB.green, 0.08);
-  ctx.globalCompositeOperation = 'source-over';
 }
 
 function drawCasings(g) {
