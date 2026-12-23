@@ -31,7 +31,7 @@ html,body{margin:0;height:100%;background:var(--void);color:var(--bone);overflow
 .fx-grain{inset:-48px;opacity:.035;background-size:192px 192px;animation:grain 1s steps(6) infinite}
 @keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-15px,9px)}40%{transform:translate(12px,-18px)}60%{transform:translate(-7px,-5px)}80%{transform:translate(17px,14px)}}
 .fx-damage{opacity:0;background:radial-gradient(115% 90% at 50% 50%, transparent 46%, rgba(91,32,38,.6) 74%, rgba(218,77,72,.8) 100%)}
-.fx-flash{opacity:0;background:#fff3dc;mix-blend-mode:screen}
+.fx-flash{opacity:0;visibility:hidden;background:#fff3dc}
 .fx-brackets i{position:absolute;width:30px;height:30px;border:2px solid rgba(213,215,199,.26)}
 .fx-brackets i:nth-child(1){top:6px;left:6px;border-right:0;border-bottom:0}
 .fx-brackets i:nth-child(2){top:6px;right:6px;border-left:0;border-bottom:0}
@@ -58,7 +58,7 @@ kbd{display:inline-block;font:700 10px/1 var(--mono);color:var(--bone);backgroun
 .lamp{width:13px;height:13px;flex:none;border-radius:50%;
   background:radial-gradient(circle at 35% 35%, #ffe0b0, var(--amber) 45%, #7a4610 100%);
   box-shadow:0 0 14px rgba(240,164,71,.85), inset 0 0 2px #000;animation:lamp 1.7s steps(2) infinite}
-.lamp.on{background:radial-gradient(circle at 35% 35%, #dafffa, var(--cyan) 45%, #135049 100%);box-shadow:0 0 14px rgba(82,212,197,.8)}
+.lamp.on{background:radial-gradient(circle at 35% 35%, #dafffa, var(--cyan) 45%, #135049 100%);box-shadow:0 0 14px rgba(82,212,197,.8);animation:none}
 @keyframes lamp{50%{filter:brightness(.4);box-shadow:0 0 3px rgba(240,164,71,.3)}}
 .mission h1{margin:0;font:400 clamp(17px,1.6vw,25px)/1 var(--display);letter-spacing:.05em;text-transform:uppercase}
 .mission h1 span{color:var(--amber)}
@@ -582,15 +582,12 @@ const FIXTURE_DEFS = {
   pap:   { tiles: [[36, 14], [37, 14], [36, 15], [37, 15]], face: [0, 1] },
   power: { tiles: [[29, 22], [30, 22]], face: [0, -1] }
 };
-// light rigs: emergency lamps run on battery, tubes need the generator
+// emergency lamps, drawn only while the power is off
 const LIGHTS = [
   { x: 14.6, y: 3.6, kind: 'sodium', r: 190 }, { x: 25.4, y: 15.4, kind: 'sodium', r: 170 },
   { x: 3.7, y: 12.4, kind: 'sodium', r: 150 }, { x: 38.3, y: 3.7, kind: 'sodium', r: 150, flicker: true },
   { x: 28.7, y: 14.7, kind: 'sodium', r: 150, flicker: true }, { x: 13.5, y: 17.6, kind: 'sodium', r: 160 },
-  { x: 26.3, y: 22.3, kind: 'sodium', r: 140 },
-  { x: 20, y: 5.2, kind: 'tube', r: 260 }, { x: 20, y: 13.6, kind: 'tube', r: 240 }, { x: 7.5, y: 7, kind: 'tube', r: 230 },
-  { x: 33.5, y: 7.5, kind: 'tube', r: 250 }, { x: 33.5, y: 18.5, kind: 'tube', r: 240 },
-  { x: 8, y: 19.8, kind: 'tube', r: 210 }, { x: 20, y: 19.8, kind: 'tube', r: 210 }
+  { x: 26.3, y: 22.3, kind: 'sodium', r: 140 }
 ];
 const PLAYER_START = { x: 20 * T, y: 9.5 * T };
 
@@ -1632,13 +1629,12 @@ const art = (() => {
 const canvas = document.getElementById('view');
 const ctx = canvas.getContext('2d');
 const lightCv = document.createElement('canvas'), lctx = lightCv.getContext('2d');
-// All static lighting (darkness, lamp holes, lamp colour) is baked into one small
-// world-space map per power state. Each frame adds only the moving lights and then
-// does a single full-screen blit, so the generator costs nothing extra.
+// Darkness and emergency lamps are baked once into a small world-space map.
+// Restoring power lights the whole bunker, so the lighting layer is then skipped.
 const LIGHT_RES = 0.25;
 const STATIC_LIGHT_RES = 0.25;
 let artScale = 0;
-let lightCache = { key: '', map: null };
+let lightMap = null;
 const ease = t => t * t * (3 - 2 * t);
 const flick = seed => (reducedMotion ? 0.8 : (Math.sin(game.time * 23 + seed) * Math.sin(game.time * 7.1 + seed * 3) > -0.55 ? 1 : 0.25));
 
@@ -1661,7 +1657,7 @@ function render() {
   g.drawImage(art.stains, 0, 0, WORLD_W, WORLD_H);
   drawCasings(g); drawDoors(g); drawBarricades(g); drawFixtures(g); drawDrops(g);
   drawZombies(g); drawPlayer(g); drawTracers(g); drawParticles(g); drawMuzzle(g);
-  drawLighting(ox, oy, s);
+  if (!game.powerOn) drawLighting(ox, oy, s);
   g.setTransform(s, 0, 0, s, ox, oy);
   drawGlints(g); drawFocus(g); drawFloaters(g);
   g.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
@@ -1680,32 +1676,25 @@ function glow(g, x, y, r, rgb, a) {
   gr.addColorStop(0, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
   g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
 }
-const RGB = { amber: '240,164,71', cyan: '82,212,197', green: '166,220,101', tube: '170,236,228', red: '218,77,72' };
-function buildLightCache(on) {
-  const key = on ? 'on' : 'off';
-  if (lightCache.key === key) return;
-  const map = lightCache.map || document.createElement('canvas');
-  map.width = Math.ceil(WORLD_W * STATIC_LIGHT_RES); map.height = Math.ceil(WORLD_H * STATIC_LIGHT_RES);
-  const m = map.getContext('2d');
+const RGB = { amber: '240,164,71', cyan: '82,212,197', green: '166,220,101', red: '218,77,72' };
+function buildLightMap() {
+  lightMap = document.createElement('canvas');
+  lightMap.width = Math.ceil(WORLD_W * STATIC_LIGHT_RES); lightMap.height = Math.ceil(WORLD_H * STATIC_LIGHT_RES);
+  const m = lightMap.getContext('2d');
   m.setTransform(STATIC_LIGHT_RES, 0, 0, STATIC_LIGHT_RES, 0, 0);
-  m.fillStyle = on ? 'rgba(3,6,8,.4)' : 'rgba(3,6,8,.6)'; m.fillRect(0, 0, WORLD_W, WORLD_H);
-  const lamps = LIGHTS.filter(l => on || l.kind !== 'tube');
+  m.fillStyle = 'rgba(3,6,8,.6)'; m.fillRect(0, 0, WORLD_W, WORLD_H);
   m.globalCompositeOperation = 'destination-out';
-  for (const l of lamps) hole(m, l.x * T, l.y * T, l.r, l.kind === 'tube' ? 0.85 : 0.8);
+  for (const l of LIGHTS) hole(m, l.x * T, l.y * T, l.r, 0.8);
   m.globalCompositeOperation = 'source-over';
-  for (const l of lamps) {
-    const tube = l.kind === 'tube';
-    glow(m, l.x * T, l.y * T, l.r * 0.7, tube ? RGB.tube : RGB.amber, tube ? 0.05 : (on ? 0.07 : 0.12));
-  }
-  lightCache = { key, map };
+  for (const l of LIGHTS) glow(m, l.x * T, l.y * T, l.r * 0.7, RGB.amber, 0.12);
 }
 function drawLighting(ox, oy, s) {
-  const L = lctx, k = LIGHT_RES, p = game.player, on = game.powerOn;
-  buildLightCache(on);
+  const L = lctx, k = LIGHT_RES, p = game.player;
+  if (!lightMap) buildLightMap();
   L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-over';
   L.clearRect(0, 0, lightCv.width, lightCv.height);
   L.setTransform(s * k, 0, 0, s * k, ox * k, oy * k);
-  L.drawImage(lightCache.map, 0, 0, WORLD_W, WORLD_H);
+  L.drawImage(lightMap, 0, 0, WORLD_W, WORLD_H);
   // moving and animated lights: cut the darkness first...
   L.globalCompositeOperation = 'destination-out';
   hole(L, p.x, p.y, 115, 0.85);
@@ -1713,16 +1702,15 @@ function drawLighting(ox, oy, s) {
   gr.addColorStop(0, 'rgba(0,0,0,.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
   L.fillStyle = gr; L.beginPath(); L.moveTo(p.x, p.y); L.arc(p.x, p.y, 310, p.aim - 0.5, p.aim + 0.5); L.closePath(); L.fill();
   for (const q of game.pops || []) hole(L, q.x, q.y, q.r, 0.95 * (1 - q.t / q.life));
-  for (const m of game.perkMachines) hole(L, m.cx, m.cy, 74, on || !PERKS[m.perk].power ? 0.7 : 0.2);
+  for (const m of game.perkMachines) hole(L, m.cx, m.cy, 74, PERKS[m.perk].power ? 0.2 : 0.7);
   hole(L, game.box.cx, game.box.cy, game.box.state === 'idle' ? 70 : 130, 0.7);
-  hole(L, game.pap.cx, game.pap.cy, 96, on ? 0.75 : 0.2);
-  hole(L, game.console.cx, game.console.cy, 84, on ? 0.6 : 0.65 * flick(9));
+  hole(L, game.pap.cx, game.pap.cy, 96, 0.2);
+  hole(L, game.console.cx, game.console.cy, 84, 0.65 * flick(9));
   for (const d of game.drops) hole(L, d.x, d.y, 64, 0.75);
   // ...then tint them, still inside the same small layer
   L.globalCompositeOperation = 'source-over';
-  for (const m of game.perkMachines) if (on || !PERKS[m.perk].power) glow(L, m.cx, m.cy, 56, m.perk === 'iron' ? RGB.amber : RGB.cyan, 0.12 + Math.sin(game.time * 3 + m.cx) * 0.03);
-  if (on) glow(L, game.pap.cx, game.pap.cy, 90, RGB.cyan, game.pap.state === 'processing' ? 0.3 : 0.12);
-  glow(L, game.console.cx, game.console.cy, 60, on ? RGB.cyan : RGB.amber, on ? 0.1 : 0.16 * flick(9));
+  for (const m of game.perkMachines) if (!PERKS[m.perk].power) glow(L, m.cx, m.cy, 56, RGB.cyan, 0.12 + Math.sin(game.time * 3 + m.cx) * 0.03);
+  glow(L, game.console.cx, game.console.cy, 60, RGB.amber, 0.16 * flick(9));
   if (game.box.state !== 'idle') glow(L, game.box.cx, game.box.cy - 10, 90, RGB.cyan, 0.2);
   for (const q of game.pops || []) glow(L, q.x, q.y, q.r * 0.6, RGB[q.color] || RGB.amber, 0.22 * (1 - q.t / q.life));
   for (const d of game.drops) glow(L, d.x, d.y, 40, RGB.green, 0.2);
@@ -2175,6 +2163,7 @@ const hud = (() => {
     const low = p.hp / p.maxHp < 0.35 && p.hp > 0 ? 0.3 + (reducedMotion ? 0 : Math.sin(game.time * 4) * 0.08) : 0;
     set('dmg', el.damage.style, 'opacity', Math.max(game.hurtFlash * 0.85, low).toFixed(2));
     set('fl', el.flash.style, 'opacity', (game.flash * (reducedMotion ? 0.3 : 0.7)).toFixed(2));
+    set('flv', el.flash.style, 'visibility', game.flash > 0 ? 'visible' : 'hidden');
     set('lamp', el.lamp, 'className', 'lamp' + (game.powerOn ? ' on' : ''));
     set('ptag', el.powerTag, 'textContent', game.powerOn ? 'Mains power' : 'Emergency power');
     set('clock', el.clock, 'textContent', `${pad(game.time / 60, 2)}:${pad(game.time % 60, 2)}`);
@@ -2226,18 +2215,51 @@ function step(dt) {
   input.endStep();
 }
 let lastFrame = 0, acc = 0;
+const perf = (() => {          // F3 toggles a small performance readout
+  let box = null, gpu = '', frames = 0, since = 0, worst = 0, sim = 0, draw = 0;
+  function gpuName() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl'), x = gl.getExtension('WEBGL_debug_renderer_info');
+      return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    } catch (e) { return 'WebGL unavailable'; }
+  }
+  window.addEventListener('keydown', e => {
+    if (e.code !== 'F3') return;
+    e.preventDefault();
+    if (box) { box.remove(); box = null; return; }
+    gpu = gpu || gpuName();
+    box = document.createElement('pre');
+    box.style.cssText = 'position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:30;margin:0;padding:8px 10px;background:#000c;color:#a6dc65;font:12px/1.5 monospace;pointer-events:none';
+    box.textContent = 'measuring...';
+    document.body.appendChild(box);
+    frames = worst = sim = draw = 0; since = performance.now();
+  });
+  return {
+    frame(gap, simMs, drawMs) {
+      if (!box) return;
+      frames++; sim += simMs; draw += drawMs; worst = Math.max(worst, gap);
+      const now = performance.now(), span = now - since;
+      if (span < 1000) return;
+      box.textContent = `FPS ${Math.round(frames * 1000 / span)} | worst frame ${Math.round(worst)} ms\nlogic ${(sim / frames).toFixed(1)} ms | draw ${(draw / frames).toFixed(1)} ms\npower ${game.powerOn ? 'ON' : 'OFF'} | zombies ${game.zombies.length} | particles ${game.particles.length}\ncanvas ${canvas.width}x${canvas.height}\n${gpu}`;
+      frames = worst = sim = draw = 0; since = now;
+    }
+  };
+})();
 function frame(now) {
   requestAnimationFrame(frame);
-  let dt = (now - lastFrame) / 1000; lastFrame = now;
+  const gap = now - lastFrame, t0 = performance.now();
+  let dt = gap / 1000; lastFrame = now;
   if (!(dt > 0)) dt = 0; if (dt > 0.25) dt = 0.25;
   if (!game.paused && !game.over) {
     acc += dt; let n = 0;
     while (acc >= STEP && n < 5) { step(STEP); acc -= STEP; n++; }
     if (n === 5) acc = 0;
   } else acc = 0;
+  const t1 = performance.now();
   updateCamera(false);
   render();
   hud.update(dt);
+  perf.frame(gap, t1 - t0, performance.now() - t1);
 }
 function boot() {
   const n = document.createElement('canvas'); n.width = n.height = 192;
